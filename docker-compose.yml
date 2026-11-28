@@ -1,0 +1,61 @@
+services:
+  zalo-gateway:
+    build:
+      context: https://github.com/pegasus3009/fine-zalo-gateway-files.git#main
+      dockerfile: fine-zalo-gateway/Dockerfile
+    restart: unless-stopped
+    environment:
+      GATEWAY_SECRET: ${GATEWAY_SECRET:?Cần đặt GATEWAY_SECRET}
+      MAX_ACCOUNTS: ${MAX_ACCOUNTS:-10}
+      DEFAULT_PERMISSION: ${DEFAULT_PERMISSION:-read}
+      FINE_WEBHOOK_URL: ${FINE_WEBHOOK_URL:-}
+      FINE_WEBHOOK_SECRET: ${FINE_WEBHOOK_SECRET:-}
+      FINE_OWNER_UUID: ${FINE_OWNER_UUID:-}
+      PUSH_INTERVAL_MS: ${PUSH_INTERVAL_MS:-3000}
+    volumes:
+      - zalo-data:/data
+    expose:
+      - "8080"
+    networks:
+      - default
+      - files-internal
+    depends_on:
+      - zalo-file-processor
+
+  zalo-file-processor:
+    build:
+      context: https://github.com/pegasus3009/fine-zalo-gateway-files.git#main
+      dockerfile: fine-zalo-files/Dockerfile
+    restart: unless-stopped
+    read_only: true
+    user: "65534:65534"
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 1g
+    cpus: 1
+    pids_limit: 64
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=128m
+    networks:
+      - files-internal
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - zalo-gateway
+    ports:
+      - "80:80"
+      - "443:443"
+    command: caddy reverse-proxy --from ${DOMAIN:?Cần đặt DOMAIN} --to zalo-gateway:8080
+    volumes:
+      - caddy-data:/data
+
+volumes:
+  zalo-data:
+  caddy-data:
+
+networks:
+  files-internal:
+    internal: true
