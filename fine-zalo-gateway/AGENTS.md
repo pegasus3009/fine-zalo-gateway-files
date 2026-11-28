@@ -1,0 +1,3 @@
+- Preserve the imported gateway's login, owner filtering, permissions and MCP forwarding; file enrichment runs only on messages already read for that connection. Why: no extra Zalo scope or send permission.
+- File parsing lives in the sibling fine-zalo-files container on an internal-only network, with no Docker socket or gateway/session mounts. Why: native parsing must not gain host, secret or Internet access.
+- Cache final file results locally until the existing signed webhook acknowledges them; stable attachment claims prevent reprocessing, while delivered results and expired caches are removed. Why: no repeated OCR or lost file content after webhook retries.
