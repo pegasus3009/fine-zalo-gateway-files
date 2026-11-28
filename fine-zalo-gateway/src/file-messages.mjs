@@ -2,7 +2,7 @@ import path from 'node:path';
 
 import { receiveZaloFile, acknowledgeZaloFile } from '../../fine-zalo-files/gateway-files.mjs';
 
-const TYPES = /\\.(docx?|pdf|png|jpe?g|webp|zip|txt|md)$/i;
+const TYPES = /\.(docx?|pdf|png|jpe?g|webp|zip|txt|md)$/i;
 const EXT_BY_MIME = {
   'application/pdf': 'pdf',
   'application/msword': 'doc',
@@ -17,7 +17,7 @@ const EXT_BY_MIME = {
 
 function cleanName(value) {
   if (typeof value !== 'string') return '';
-  return value.trim().replace(/[\\\\/:\\x00-\\x1f]/g, '_').slice(0, 180);
+  return value.trim().replace(/[\\/:\x00-\x1f]/g, '_').slice(0, 180);
 }
 
 function urlName(url) {
@@ -33,7 +33,7 @@ function extensionFor(file, message, url) {
   const mime = String(file.mimeType || file.mime || message.mimeType || message.mime || '').toLowerCase();
   if (EXT_BY_MIME[mime]) return EXT_BY_MIME[mime];
   const candidate = urlName(url);
-  const found = candidate.match(/\\.([a-z0-9]{1,8})$/i);
+  const found = candidate.match(/\.([a-z0-9]{1,8})$/i);
   if (found) return found[1].toLowerCase();
   const type = String(file.type || message.type || '').toLowerCase();
   if (/pdf/.test(type)) return 'pdf';
