@@ -1,18 +1,80 @@
 import path from 'node:path';
+
 import { receiveZaloFile, acknowledgeZaloFile } from '../../fine-zalo-files/gateway-files.mjs';
 
-const TYPES = /\.(docx?|pdf|png|jpe?g|webp|zip|txt|md)$/i;
+const TYPES = /\\.(docx?|pdf|png|jpe?g|webp|zip|txt|md)$/i;
+const EXT_BY_MIME = {
+  'application/pdf': 'pdf',
+  'application/msword': 'doc',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+  'application/zip': 'zip',
+  'text/plain': 'txt',
+  'text/markdown': 'md',
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/webp': 'webp',
+};
+
+function cleanName(value) {
+  if (typeof value !== 'string') return '';
+  return value.trim().replace(/[\\\\/:\\x00-\\x1f]/g, '_').slice(0, 180);
+}
+
+function urlName(url) {
+  try {
+    const pathname = new URL(url).pathname;
+    return decodeURIComponent(pathname.split('/').pop() || '');
+  } catch {
+    return '';
+  }
+}
+
+function extensionFor(file, message, url) {
+  const mime = String(file.mimeType || file.mime || message.mimeType || message.mime || '').toLowerCase();
+  if (EXT_BY_MIME[mime]) return EXT_BY_MIME[mime];
+  const candidate = urlName(url);
+  const found = candidate.match(/\\.([a-z0-9]{1,8})$/i);
+  if (found) return found[1].toLowerCase();
+  const type = String(file.type || message.type || '').toLowerCase();
+  if (/pdf/.test(type)) return 'pdf';
+  if (/docx/.test(type)) return 'docx';
+  if (/doc/.test(type)) return 'doc';
+  if (/zip/.test(type)) return 'zip';
+  if (/png/.test(type)) return 'png';
+  if (/jpe?g|photo/.test(type)) return 'jpg';
+  if (/webp/.test(type)) return 'webp';
+  if (/markdown|md/.test(type)) return 'md';
+  if (/text|txt/.test(type)) return 'txt';
+  return '';
+}
+
+function attachmentName(file, message, url) {
+  const candidates = [
+    file.fileName, file.filename, file.name, file.description,
+    message.fileName, message.filename, message.name,
+    urlName(url),
+  ];
+  for (const candidate of candidates) {
+    const name = cleanName(candidate);
+    if (name) return name;
+  }
+  const ext = extensionFor(file, message, url);
+  return ext ? `tep-zalo.${ext}` : '';
+}
 
 /** javis-zalo v1.14.0 emits {attachment:{url,description,type},id,threadType:'dm'|'group'}. */
 export function gatewayFile(message) {
   const file = message.attachment;
   if (!file || typeof file !== 'object') return null;
-  const title = typeof file.description === 'string' ? file.description.trim() : typeof file.fileName === 'string' ? file.fileName.trim() : '';
-  const name = title.replace(/[\\/:\x00-\x1f]/g, '_').slice(0, 180);
-  if (name && (TYPES.test(name) || /file/i.test(file.type || message.type || ''))) return { fileName: name, url: file.url || file.href, ...(file.contentBase64 ? { contentBase64: file.contentBase64 } : {}) };
-  if (/photo|image/i.test(file.type || message.type || '') && file.url) {
-    let ext = 'jpg'; try { const found = new URL(file.url).pathname.match(/\.(png|jpe?g|webp)$/i); if (found) ext = found[1].toLowerCase(); } catch { /* downloader will reject */ }
-    return { fileName: `anh-zalo.${ext}`, url: file.url };
+  const url = file.url || file.href || file.downloadUrl || '';
+  const name = attachmentName(file, message, url);
+  const kind = String(file.type || message.type || file.mimeType || message.mimeType || '');
+  if (name && (TYPES.test(name) || /file|document|attachment/i.test(kind))) {
+    return { fileName: name, url, ...(file.contentBase64 ? { contentBase64: file.contentBase64 } : {}) };
+  }
+  if (/photo|image/i.test(kind) && (url || file.contentBase64)) {
+    const ext = extensionFor(file, message, url) || 'jpg';
+    return { fileName: `anh-zalo.${ext}`, ...(url ? { url } : {}), ...(file.contentBase64 ? { contentBase64: file.contentBase64 } : {}) };
   }
   return null;
 }
